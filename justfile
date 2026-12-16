@@ -12,10 +12,18 @@ check:
     cargo fmt --check
     cargo clippy --all-targets -- -D warnings
     cargo test
-    node --test web/mass-format.test.mjs
+    node --test web/*.test.mjs
 
 fmt:
     cargo fmt
+
+# Download the pinned final paper sample from jelly-clumps (requires gh).
+fetch-data:
+    python3 scripts/fetch-data.py
+
+# Release asset used by the existing Pages deployment.
+data-archive:
+    tar -czf dist.tar.gz dist
 
 # Bake FITS + CSV from data/ into dist/.
 bake *ARGS:

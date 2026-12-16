@@ -109,6 +109,25 @@ F460M 4.624, F480M 4.834.
 
 ## Clump field semantics
 
+For the final paper sample, `Clump.paper` contains the published columns
+`ID`, `Galaxy`, `Galaxy_internal`, `Cluster`, `clump_id`, `RA`, `Dec`,
+`Component`, `logM_50`, `Age_50`, `Z_50`, `Av_50`, `logSFR_50`,
+`logsSFR_50`, `l_logSFR` and `l_logsSFR`. The spelling follows the actual CSV
+(including `Age_50` and `Av_50`). Values are copied directly: log mass in
+solar masses, age in Myr, metallicity in solar units, attenuation in mag,
+log SFR in M☉/yr and log sSFR in yr⁻¹. SFR/sSFR limit flags of `<` appear
+before the values. Missing medians display as `—`.
+
+`ra_deg` and `dec_deg` come from the published catalogue for this sample.
+`polygons` preserves the exact GeoJSON structure as polygon → rings → [x,y],
+with interior rings representing holes. `boundary` holds the first exterior
+ring for compatibility. Geometry fields come from the mask properties.
+`Cube.pixel_clump_overlaps` maps row-major pixel indices to all clump IDs at
+shared pixels; it is omitted when there are no overlaps.
+
+The fields below describe legacy inputs. Legacy SED fields are `null` for
+paper clumps, so they cannot be mistaken for the new medians.
+
 The catalog supplies `mass` as linear stellar mass in M☉. The inspector displays
 `log10(mass)` to three decimals under the label `log M★ (M☉)`; the precise
 quantity is `log10(M★/M☉)`. The remaining SED fields are copied from the

@@ -1,0 +1,16 @@
+{
+  "type": "FeatureCollection",
+  "features": [{
+    "type": "Feature",
+    "properties": {
+      "ID": "J1-005", "Galaxy": "J1", "Galaxy_internal": "A2744-J1",
+      "Cluster": "A2744", "clump_id": 5, "component": "tail",
+      "area_pix": 3, "area_arcsec2": 0.0012, "area_kpc2": 0.024,
+      "r_eff_arcsec": 0.02, "r_eff_kpc": 0.08, "x0": 0.333333333, "y0": 0.333333333
+    },
+    "geometry": {
+      "type": "Polygon",
+      "coordinates": [[[-0.5,-0.5],[1.5,-0.5],[1.5,0.5],[0.5,0.5],[0.5,1.5],[-0.5,1.5],[-0.5,-0.5]]]
+    }
+  }]
+}

@@ -21,17 +21,25 @@ original; the bake CLI preserves raw flux and derives manifest geometry.
 - [`wasm-bindgen` CLI] at 0.2.100 (`cargo install wasm-bindgen-cli --version 0.2.100`)
 - [`just`]
 - A Python 3 for `just serve` (only `http.server`)
+- GitHub CLI (`gh`) authenticated with read access to the private `jelly-clumps`
+  repository for `just fetch-data`
 
 ## Build and run
 
+    just fetch-data # download the final paper sample pinned in .data-source.json
     just build      # bake data/ -> dist/ and package the WASM viewer into web/pkg/
     just serve      # static file server on :8000
     # open http://localhost:8000/web/index.html
 
-`just build` expects a `data/` directory of datasets (symlink or copy your FITS
-cubes there). Each dataset directory holds one or two
-`cut_datacube_nircam*.fits` cubes plus `clumps_properties.csv` and
-`clumps_pixels.csv`.
+The final sample contains J1–J15 and 867 clumps. `just fetch-data` downloads
+`catalog/clumps.csv`, `catalog/galaxies.csv`, the masks and both NIRCam SW
+cubes per galaxy into `data/`, verifying each Git blob checksum. The normal
+and F200W PSF-matched cubes share the detection grid (0.02 arcsec/pixel).
+Names and cluster membership come from the catalogue and mask metadata.
+Change the commit in `.data-source.json` to import a newer source revision.
+
+The legacy dataset layout is also supported: each dataset directory holds
+`cut_datacube_nircam*.fits`, `clumps_properties.csv` and `clumps_pixels.csv`.
 
 ## Development
 
@@ -43,7 +51,12 @@ cubes there). Each dataset directory holds one or two
 ## How it works
 
 `bake` reads each cube and writes raw little-endian f32 flux planes, a
-pixel→clump-id grid, clump metadata, and a `manifest.json`. The viewer widens
+pixel→clump-id grid, clump metadata, and a `manifest.json`. Paper footprints
+retain their exact GeoJSON rings, including holes and disconnected regions;
+pixel assignments must match each mask's area. Published RA/Dec and SED
+medians are copied directly: log mass, age in Myr, metallicity in solar units,
+V-band attenuation in mag, log SFR and log sSFR (including upper-limit flags).
+The viewer widens
 the planes to f64, applies the live `log`/`asinh` stretch or RGB composite, and
 uploads the resulting RGBA image to WebGL2. Pan/zoom is a matrix uniform, so no
 data is re-fetched while navigating. Clump boundaries are drawn as line
@@ -53,6 +66,11 @@ The raw f64 is not shipped: f32 planes are widened to f64 before display math.
 Stretch constants are fixed in `jelly-core`; the Lupton RGB Q value is live in
 the viewer. See [`docs/clump-data-calculations.tex`](docs/clump-data-calculations.tex)
 for the formulas and units.
+
+`just data-archive` produces `dist.tar.gz` for the existing Pages release
+workflow. Publishing updated data requires uploading that asset to a release
+and setting `.data-version` to its tag; `.data-source.json` pins the input
+revision and `dist/source.json` records the provenance of the baked data.
 
 ## License
 

@@ -9,6 +9,7 @@
 mod clumps;
 mod fits;
 mod manifest;
+mod paper;
 mod wcs;
 
 use std::path::{Path, PathBuf};
@@ -66,16 +67,30 @@ fn main() -> ExitCode {
 
 fn run(data_dir: &Path, dist_dir: &Path) -> Result<usize, BakeError> {
     let mut datasets = Vec::new();
+    let paper_layout = data_dir.join("catalog/clumps.csv").is_file();
+    let cube_dir = if paper_layout {
+        data_dir.join("datacubes")
+    } else {
+        data_dir.to_path_buf()
+    };
 
-    let mut entries: Vec<PathBuf> = std::fs::read_dir(data_dir)
+    let mut entries: Vec<PathBuf> = std::fs::read_dir(&cube_dir)
         .map_err(|source| BakeError::ReadDir {
-            path: data_dir.to_path_buf(),
+            path: cube_dir.clone(),
             source,
         })?
         .filter_map(|e| e.ok().map(|e| e.path()))
         .filter(|p| p.is_dir())
         .collect();
-    entries.sort();
+    entries.sort_by_key(|p| {
+        let name = p.file_name().unwrap_or_default().to_string_lossy();
+        (
+            name.strip_prefix('J')
+                .and_then(|n| n.parse::<u32>().ok())
+                .unwrap_or(u32::MAX),
+            name.into_owned(),
+        )
+    });
 
     let mut cube_count = 0;
     for dir in entries {
@@ -83,7 +98,7 @@ fn run(data_dir: &Path, dist_dir: &Path) -> Result<usize, BakeError> {
             .file_name()
             .map(|n| n.to_string_lossy().to_string())
             .unwrap_or_default();
-        let cubes = bake_dataset(&dir, &name, dist_dir)?;
+        let cubes = bake_dataset(&dir, &name, dist_dir, paper_layout.then_some(data_dir))?;
         cube_count += cubes.len();
         if !cubes.is_empty() {
             datasets.push(Dataset { name, cubes });
@@ -101,6 +116,15 @@ fn run(data_dir: &Path, dist_dir: &Path) -> Result<usize, BakeError> {
         path: manifest_path,
         source,
     })?;
+    let source = data_dir.join("source.json");
+    if source.is_file() {
+        std::fs::copy(&source, dist_dir.join("source.json")).map_err(|source| {
+            BakeError::Write {
+                path: dist_dir.join("source.json"),
+                source,
+            }
+        })?;
+    }
     Ok(cube_count)
 }
 
@@ -108,6 +132,7 @@ fn bake_dataset(
     dir: &Path,
     dataset: &str,
     dist_dir: &Path,
+    paper_root: Option<&Path>,
 ) -> Result<Vec<manifest::Cube>, BakeError> {
     let props_csv = dir.join("clumps_properties.csv");
     let pixels_csv = dir.join("clumps_pixels.csv");
@@ -128,13 +153,15 @@ fn bake_dataset(
             path: fits_path.clone(),
             source,
         })?;
-        let catalog =
-            ClumpCatalog::load(&props_csv, &pixels_csv, cube.nx, cube.ny).map_err(|source| {
-                BakeError::Clumps {
-                    dataset: dataset.to_string(),
-                    source,
-                }
-            })?;
+        let catalog = if let Some(root) = paper_root {
+            ClumpCatalog::load_paper(root, dataset, cube.nx, cube.ny)
+        } else {
+            ClumpCatalog::load(&props_csv, &pixels_csv, cube.nx, cube.ny)
+        }
+        .map_err(|source| BakeError::Clumps {
+            dataset: dataset.to_string(),
+            source,
+        })?;
         let cube_name = fits_path
             .file_stem()
             .map(|s| s.to_string_lossy().to_string())
@@ -185,6 +212,7 @@ fn bake_cube(
         },
         clumps,
         pixel_clump: rel("pixmap.i32"),
+        pixel_clump_overlaps: catalog.pixel_clump_overlaps().clone(),
     })
 }
 
@@ -222,7 +250,8 @@ fn write_pixmap(catalog: &ClumpCatalog, out_dir: &Path) -> Result<(), BakeError>
 
 fn build_clump(catalog: &ClumpCatalog, id: i64, affine: &Affine) -> Option<Clump> {
     let p = catalog.properties(id)?;
-    let (ra, dec) = affine.pixel_to_radec(p.x0, p.y0);
+    let paper = catalog.paper_properties(id);
+    let (ra, dec) = paper.map_or_else(|| affine.pixel_to_radec(p.x0, p.y0), |p| (p.ra, p.dec));
     let boundary = catalog
         .boundary(id)
         .into_iter()
@@ -249,6 +278,8 @@ fn build_clump(catalog: &ClumpCatalog, id: i64, affine: &Affine) -> Option<Clump
         area_kpc2: p.area_kpc2,
         r_eff_kpc: p.r_eff_kpc,
         inside: p.inside,
+        paper: paper.cloned(),
+        polygons: catalog.polygons(id).cloned(),
     })
 }
 
@@ -274,6 +305,31 @@ fn write_bytes(path: &Path, bytes: &[u8]) -> Result<(), BakeError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn paper_manifest_preserves_catalogue_coordinates_and_units() {
+        let root = Path::new(env!("CARGO_MANIFEST_DIR")).join("tests/fixtures/paper");
+        let catalog = ClumpCatalog::load_paper(&root, "J1", 2, 2).unwrap();
+        let affine = Affine {
+            crpix: [0.0, 0.0],
+            crval: [0.0, 0.0],
+            scale: [1.0, 1.0],
+            cos_dec: 1.0,
+        };
+        let clump = build_clump(&catalog, 5, &affine).unwrap();
+        assert_eq!(
+            clump.ra_deg.to_bits(),
+            11.123_456_7_f64.to_bits(),
+            "RA comes from the catalogue"
+        );
+        assert_eq!(clump.dec_deg.to_bits(), (-20.765_432_1_f64).to_bits());
+        assert_eq!(clump.mass, None, "paper log mass is not legacy linear mass");
+        let json = serde_json::to_value(&clump).unwrap();
+        assert_eq!(json["paper"]["Age_50"], 101.094);
+        assert_eq!(json["paper"]["logM_50"], 6.25);
+        assert_eq!(json["paper"]["l_logSFR"], "<");
+        assert_eq!(json["polygons"][0][0].as_array().unwrap().len(), 7);
+    }
 
     // ponytail: bakes the real sample dataset via the gitignored `data/` symlink
     // into a throwaway dir; skips when the data is absent.

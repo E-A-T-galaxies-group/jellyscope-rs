@@ -12,7 +12,10 @@
 use std::collections::BTreeMap;
 use std::path::Path;
 
+use serde::Deserialize;
 use thiserror::Error;
+
+use crate::paper::{PaperProperties, Polygons};
 
 #[derive(Debug, Error)]
 pub enum ClumpError {
@@ -25,10 +28,12 @@ pub enum ClumpError {
     BadRow { path: String, line: usize },
     #[error("{path} missing expected column {column}")]
     MissingColumn { path: String, column: String },
+    #[error("{path}: {message}")]
+    InvalidPaper { path: String, message: String },
 }
 
 /// Physical + geometric metadata for one clump (mirrors `ClumpProperties`).
-#[derive(Debug, Clone, PartialEq)]
+#[derive(Debug, Clone, PartialEq, Deserialize)]
 pub struct ClumpProperties {
     pub clump_id: i64,
     pub mass: Option<f64>,
@@ -60,6 +65,9 @@ pub struct ClumpCatalog {
     props: BTreeMap<i64, ClumpProperties>,
     pixel_clump: Vec<i32>,
     pixels: BTreeMap<i64, Vec<(u32, u32)>>,
+    paper: BTreeMap<i64, PaperProperties>,
+    polygons: BTreeMap<i64, Polygons>,
+    overlaps: BTreeMap<usize, Vec<i32>>,
 }
 
 impl ClumpCatalog {
@@ -77,7 +85,36 @@ impl ClumpCatalog {
             props,
             pixel_clump,
             pixels,
+            paper: BTreeMap::new(),
+            polygons: BTreeMap::new(),
+            overlaps: BTreeMap::new(),
         })
+    }
+
+    pub fn load_paper(root: &Path, galaxy: &str, nx: usize, ny: usize) -> Result<Self, ClumpError> {
+        let catalog = crate::paper::load(root, galaxy, nx, ny)?;
+        Ok(Self {
+            nx,
+            ny,
+            props: catalog.props,
+            pixel_clump: catalog.grid,
+            pixels: BTreeMap::new(),
+            paper: catalog.paper,
+            polygons: catalog.polygons,
+            overlaps: catalog.overlaps,
+        })
+    }
+
+    pub fn paper_properties(&self, id: i64) -> Option<&PaperProperties> {
+        self.paper.get(&id)
+    }
+
+    pub fn polygons(&self, id: i64) -> Option<&Polygons> {
+        self.polygons.get(&id)
+    }
+
+    pub fn pixel_clump_overlaps(&self) -> &BTreeMap<usize, Vec<i32>> {
+        &self.overlaps
     }
 
     #[must_use]
@@ -113,6 +150,9 @@ impl ClumpCatalog {
     /// matching the Python fallback.
     #[must_use]
     pub fn boundary(&self, id: i64) -> Vec<(f64, f64)> {
+        if let Some(polygons) = self.polygons.get(&id) {
+            return polygons[0][0].iter().map(|&[x, y]| (x, y)).collect();
+        }
         let Some(px) = self.pixels.get(&id) else {
             return Vec::new();
         };

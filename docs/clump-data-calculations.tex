@@ -18,6 +18,11 @@ separations, image stretches, RGB composites, and static data flow.
 
 \section{Data flow and precision}
 The bake CLI reads a primary-HDU FITS cube as f64 values and reads clump
+metadata for the final paper sample from \code{catalog/clumps.csv} and exact
+footprints from \code{masks/clumps_Jn_pixels.geojson}. Both the native and
+F200W PSF-matched SW cubes in \code{datacubes/} are baked on their common
+detection grid (0.02 arcsec/pixel). Flux values retain the input units: 10 nJy
+for A2744 and AS1063, nJy for A370 and MACS0416. Legacy inputs read clump
 metadata from \code{clumps_properties.csv} and pixel assignments from
 \code{clumps_pixels.csv}. It writes one little-endian f32 plane per filter,
 an i32 pixel-to-clump grid, and \code{manifest.json}. The f32 planes are only
@@ -25,7 +30,25 @@ a transport representation: the WASM viewer widens them back to f64 before
 running display mathematics. RGBA bytes are produced in the viewer after a
 stretch or composite; final display channels are 8-bit.
 
-\section{Clump inspector fields}
+\section{Final paper clump inspector}
+The full \code{ID}, \code{Galaxy}, \code{Cluster}, \code{clump_id},
+\code{Component}, \code{RA}, and \code{Dec} are copied from the paper
+catalogue. RA/Dec are not recalculated from the affine WCS.
+The physical columns are stored inside the manifest's \code{paper} object:
+\begin{itemize}
+  \item \code{logM_50}: $\log_{10}(M_\star/M_\odot)$, without another logarithm;
+  \item \code{Age_50}: mass-weighted age in Myr;
+  \item \code{Z_50}: mass-weighted metallicity in $Z_\odot$;
+  \item \code{Av_50}: V-band attenuation in mag;
+  \item \code{logSFR_50}: $\log_{10}(\mathrm{SFR}/(M_\odot\,\mathrm{yr}^{-1}))$;
+  \item \code{logsSFR_50}: $\log_{10}(\mathrm{sSFR}/\mathrm{yr}^{-1})$.
+\end{itemize}
+These medians display to three decimal places. SFR and sSFR are averaged
+over the last 100 Myr; a catalogue flag of $<$ is displayed before its upper
+limit. Missing values display as an em dash. Areas, radii and pixel centroids
+come from the mask metadata.
+
+\section{Legacy clump inspector fields}
 Catalog values are copied into the manifest and are not recomputed from area,
 pixels, or other SED fields. Optional missing values serialize as JSON
 \code{null} and display as an em dash.
@@ -144,6 +167,14 @@ normalized by their 99.5th percentile, clipped to $[0,1]$, and converted to
 
 \section{Pixel grid and boundaries}
 The i32 grid is row-major with index $yN_x+x$; empty pixels contain $-1$.
+For the paper sample, all GeoJSON rings are retained exactly and rendered
+without smoothing or taking a convex hull. Integer pixel centres determine
+membership, excluding holes. The reconstructed area of every mask must
+match \code{area_pix}. For shared pixels, \code{pixel_clump_overlaps} retains
+all clump IDs and clicking selects all of them. The binary grid stores the
+smallest ID as its primary value.
+
+For legacy CSV inputs,
 Out-of-bounds assignments are discarded. Rust builds each boundary with
 Andrew's monotone-chain convex hull and closes the polygon. The browser applies
 two Chaikin corner-cutting iterations for the overlay only; catalog area and
@@ -152,10 +183,12 @@ pixel membership do not change.
 \section{Implementation references}
 \begin{itemize}
   \item \code{crates/bake/src/clumps.rs}: catalog parsing, grid, and hull;
+  \item \code{crates/bake/src/paper.rs}: paper medians and exact footprint rasterization;
   \item \code{crates/bake/src/wcs.rs}: affine WCS and separation golden;
   \item \code{crates/bake/src/main.rs}: FITS-to-manifest assembly and f32 encoding;
   \item \code{crates/core/src/stretch.rs}: single-filter stretches;
   \item \code{crates/core/src/composite.rs}: RGB recipes;
   \item \code{web/glue.js}: property formatting, readout, separations, and tooltips.
+  \item \code{web/clump-properties.mjs}: paper and legacy property formatting.
 \end{itemize}
 \end{document}

@@ -59,6 +59,9 @@ pub struct Cube {
     pub clumps: Vec<Clump>,
     /// Path (relative to the manifest) of the `i32` pixel→clump-id grid.
     pub pixel_clump: String,
+    /// All IDs at pixels shared by multiple paper masks (row-major indices).
+    #[serde(skip_serializing_if = "std::collections::BTreeMap::is_empty")]
+    pub pixel_clump_overlaps: std::collections::BTreeMap<usize, Vec<i32>>,
 }
 
 #[derive(Debug, Serialize)]
@@ -107,6 +110,12 @@ pub struct Clump {
     pub area_kpc2: f64,
     pub r_eff_kpc: Option<f64>,
     pub inside: Option<bool>,
+    /// Published values in their original units, only for the final paper sample.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub paper: Option<crate::paper::PaperProperties>,
+    /// Exact `GeoJSON` polygons: polygon -> rings -> [x, y], including holes.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub polygons: Option<crate::paper::Polygons>,
 }
 
 /// Pick default R/G/B filter names by wavelength rank, mirroring

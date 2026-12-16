@@ -76,3 +76,11 @@ normalizes either a root-level archive or an archive containing a top-level
 `dist/` directory, copies `web/` beside it, and publishes the combined
 directory. A release upload label does not rename an asset: its actual filename
 must be `dist.tar.gz`.
+
+To prepare a new data release, authenticate `gh` with read access to the
+private `E-A-T-galaxies-group/jelly-clumps` repository, then run
+`just fetch-data`, `just build` and `just data-archive`. This produces a
+`dist.tar.gz` asset containing the new manifest, flux planes, selection grids
+and input provenance. Upload it to the intended release and update
+`.data-version` to that tag before deploying. The Pages job continues using
+the release asset and needs no credentials for the private source repository.

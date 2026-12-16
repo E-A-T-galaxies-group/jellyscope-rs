@@ -1,5 +1,6 @@
 /target
 /dist
+/dist.tar.gz
 /data
 .DS_Store
 /web/pkg

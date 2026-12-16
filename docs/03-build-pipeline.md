@@ -2,6 +2,25 @@
 
 CLI entry: `bake [DATA_DIR] [DIST_DIR]`. Default `data` → `dist`.
 
+## Final paper sample
+
+`just fetch-data` downloads the revision pinned in `.data-source.json` from
+the private `jelly-clumps` repository. The CLI detects `catalog/clumps.csv`
+and walks `datacubes/J1`–`J15` in numerical order, baking both the native and
+F200W PSF-matched SW cubes. For each galaxy, `paper.rs` joins catalogue rows
+to `masks/clumps_Jn_pixels.geojson` by `clump_id`, checking the full ID, galaxy,
+internal name, cluster and component.
+
+Published coordinates and physical medians remain in their original units.
+Mask geometry supplies centroids, areas and radii. Exact polygon rings (with
+holes and disconnected regions) are sampled at integer pixel centres to
+build the selection grid. Every mask must reproduce `area_pix` on the cube
+grid. Shared pixels retain all IDs in `pixel_clump_overlaps`; the binary grid
+stores the smallest ID and clicking a shared pixel selects all its clumps.
+`source.json` is copied to `dist/` for provenance.
+
+The directory walk and hull diagrams below describe the legacy CSV layout.
+
 ## Directory walk
 
 ```mermaid

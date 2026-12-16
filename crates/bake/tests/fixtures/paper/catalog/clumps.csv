@@ -1,0 +1,3 @@
+ID,Galaxy,Galaxy_internal,Cluster,clump_id,RA,Dec,Component,logM_50,Age_50,Z_50,Av_50,logSFR_50,logsSFR_50,l_logSFR,l_logsSFR
+J1-005,J1,A2744-J1,A2744,5,11.1234567,-20.7654321,tail,6.25,101.094,1.053,0.054,-6,-12.25,<,<
+J2-005,J2,A2744-J2,A2744,5,12.5,-21,disk,7,55,1,0,-2,-9,,

@@ -2,7 +2,7 @@
 // and the manifest, and wires the DOM. Live stretch/composite/colormap in WASM,
 // multi-clump selection + rect/lasso + rail sections in JS. No framework.
 import init, { Viewer } from "./pkg/viewer.js";
-import { formatLogMass } from "./mass-format.mjs";
+import { propertyRows } from "./clump-properties.mjs";
 
 const $ = (id) => document.getElementById(id);
 // Docker serves glue.js under /web; the Pages artifact puts it beside dist/.
@@ -428,10 +428,12 @@ function chaikin(points, iterations = 2) {
 }
 
 function smoothBoundaries() {
-  state.smoothedBoundaries = state.cube.clumps.map((cl) => ({
+  state.smoothedBoundaries = state.cube.clumps.flatMap((cl) => cl.polygons
+    ? cl.polygons.flatMap((polygon) => polygon.map((points) => ({ id: cl.id, points })))
+    : [{
     id: cl.id,
     points: chaikin(cl.boundary, 2),
-  }));
+  }]);
 }
 
 function drawBoundaries() {
@@ -491,12 +493,18 @@ function setSelection(nextSet, opts = {}) {
 }
 
 function toggleClump(id, mode) {
-  const bid = BigInt(id);
+  toggleClumps([id], mode);
+}
+
+function toggleClumps(ids, mode) {
   const next = new Set(state.selected);
-  if (mode === "add") next.add(bid);
-  else if (mode === "sub") next.delete(bid);
-  else if (mode === "toggle") { next.has(bid) ? next.delete(bid) : next.add(bid); }
-  else { next.clear(); next.add(bid); }   // "replace"
+  if (mode === "replace") next.clear();
+  for (const id of ids) {
+    const bid = BigInt(id);
+    if (mode === "sub") next.delete(bid);
+    else if (mode === "toggle") { next.has(bid) ? next.delete(bid) : next.add(bid); }
+    else next.add(bid);
+  }
   setSelection(next);
 }
 
@@ -547,21 +555,29 @@ function bindPointer() {
 }
 
 function clumpAt(offsetX, offsetY) {
+  return clumpsAt(offsetX, offsetY)[0] ?? -1;
+}
+
+function clumpsAt(offsetX, offsetY) {
   const dpr = window.devicePixelRatio || 1;
   const [ix, iy] = state.viewer.canvasToImage(offsetX * dpr, offsetY * dpr);
   const [x, y] = [Math.floor(ix), Math.floor(iy)];
   const { nx, ny } = state.cube;
-  if (x < 0 || y < 0 || x >= nx || y >= ny) return -1;
-  return state.pixmap[y * nx + x];
+  if (x < 0 || y < 0 || x >= nx || y >= ny) return [];
+  const index = y * nx + x;
+  const overlap = state.cube.pixel_clump_overlaps?.[index];
+  if (overlap) return overlap;
+  const id = state.pixmap[index];
+  return id < 0 ? [] : [id];
 }
 
 function onCanvasClick(e) {
-  const id = clumpAt(e.offsetX, e.offsetY);
-  if (id < 0) {
+  const ids = clumpsAt(e.offsetX, e.offsetY);
+  if (ids.length === 0) {
     if (selectionMode(e) === "replace") setSelection(new Set());
     return;
   }
-  toggleClump(id, selectionMode(e));
+  toggleClumps(ids, selectionMode(e));
 }
 
 // ── Drag overlay: rect + lasso ───────────────────────────────────────────────
@@ -698,39 +714,6 @@ function renderProperties() {
   empty.hidden = true;
   panel.hidden = false;
   panel.innerHTML = renderPropertyTable(sel);
-}
-
-function formatOptional(value, digits) {
-  return value == null ? "—" : Number(value).toFixed(digits);
-}
-
-function formatExponential(value) {
-  return value == null ? "—" : Number(value).toExponential(3).replace(/e([+-])(\d)$/, "e$10$2");
-}
-
-function propertyRows(cl) {
-  const component = cl.component ? cl.component[0].toUpperCase() + cl.component.slice(1) : "—";
-  return [
-    ["Clump ID", cl.id],
-    ["Component", component],
-    ["Inside disk", cl.inside == null ? "—" : cl.inside ? "Yes" : "No"],
-    ["Area (pixels)", cl.area_pix],
-    ["Area (arcsec²)", formatOptional(cl.area_arcsec2, 4)],
-    ["Area (kpc²)", formatOptional(cl.area_kpc2, 4)],
-    ["R_eff (arcsec)", formatOptional(cl.r_eff_arcsec, 4)],
-    ["R_eff (kpc)", formatOptional(cl.r_eff_kpc, 4)],
-    ["Centroid x", formatOptional(cl.x0, 1)],
-    ["Centroid y", formatOptional(cl.y0, 1)],
-    ["RA (deg)", formatOptional(cl.ra_deg, 6)],
-    ["Dec (deg)", formatOptional(cl.dec_deg, 6)],
-    ["log M★ (M☉)", formatLogMass(cl.mass)],
-    ["SFR (M☉/yr)", formatOptional(cl.sfr_avg, 4)],
-    ["sSFR (yr⁻¹)", formatExponential(cl.ssfr_avg)],
-    ["log Z/Z☉", formatOptional(cl.logzsol, 3)],
-    ["Dust τ₂", formatOptional(cl.dust2, 3)],
-    ["Age (Gyr)", formatOptional(cl.tage, 3)],
-    ["log U (gas)", formatOptional(cl.gas_logu, 2)],
-  ];
 }
 
 function renderPropertyTable(clumps) {

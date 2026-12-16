@@ -11,6 +11,10 @@ test("paper medians keep their units and upper limits", () => {
       logSFR_50: -6, logsSFR_50: -11.16643, l_logSFR: "<", l_logsSFR: "<",
     },
   }));
+  assert.deepEqual(Object.keys(rows), [
+    "ID", "Galaxy", "Cluster", "Clump ID", "Component", "RA (deg)", "Dec (deg)",
+    "log M★ (M☉)", "Age (Myr)", "Z (Z☉)", "A_V (mag)", "log SFR (M☉/yr)", "log sSFR (yr⁻¹)",
+  ]);
   assert.equal(rows.ID, "J1-005");
   assert.equal(rows.Galaxy, "J1");
   assert.equal(rows.Cluster, "A2744");

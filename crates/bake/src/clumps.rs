@@ -67,6 +67,7 @@ pub struct ClumpCatalog {
     pixels: BTreeMap<i64, Vec<(u32, u32)>>,
     paper: BTreeMap<i64, PaperProperties>,
     polygons: BTreeMap<i64, Polygons>,
+    sky_polygons: BTreeMap<i64, Polygons>,
     overlaps: BTreeMap<usize, Vec<i32>>,
 }
 
@@ -87,6 +88,7 @@ impl ClumpCatalog {
             pixels,
             paper: BTreeMap::new(),
             polygons: BTreeMap::new(),
+            sky_polygons: BTreeMap::new(),
             overlaps: BTreeMap::new(),
         })
     }
@@ -101,6 +103,7 @@ impl ClumpCatalog {
             pixels: BTreeMap::new(),
             paper: catalog.paper,
             polygons: catalog.polygons,
+            sky_polygons: catalog.sky_polygons,
             overlaps: catalog.overlaps,
         })
     }
@@ -111,6 +114,10 @@ impl ClumpCatalog {
 
     pub fn polygons(&self, id: i64) -> Option<&Polygons> {
         self.polygons.get(&id)
+    }
+
+    pub fn sky_polygons(&self, id: i64) -> Option<&Polygons> {
+        self.sky_polygons.get(&id)
     }
 
     pub fn pixel_clump_overlaps(&self) -> &BTreeMap<usize, Vec<i32>> {

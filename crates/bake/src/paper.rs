@@ -17,7 +17,8 @@ pub struct PaperProperties {
     pub identifier: String,
     #[serde(rename = "Galaxy")]
     pub galaxy: String,
-    #[serde(rename = "Galaxy_internal")]
+    // Only cross-checked against the mask; not part of the published manifest.
+    #[serde(rename = "Galaxy_internal", skip_serializing)]
     pub internal_name: String,
     #[serde(rename = "Cluster")]
     pub cluster: String,
@@ -80,11 +81,52 @@ enum Geometry {
     MultiPolygon { coordinates: Polygons },
 }
 
+impl Geometry {
+    fn into_polygons(self) -> Polygons {
+        match self {
+            Self::Polygon { coordinates } => vec![coordinates],
+            Self::MultiPolygon { coordinates } => coordinates,
+        }
+    }
+}
+
+fn well_formed(polygons: &Polygons) -> bool {
+    !polygons.is_empty()
+        && polygons.iter().all(|polygon| {
+            !polygon.is_empty()
+                && polygon.iter().all(|ring| {
+                    ring.len() >= 4
+                        && ring.first() == ring.last()
+                        && ring.iter().flatten().all(|v| v.is_finite())
+                })
+        })
+}
+
+#[derive(Deserialize)]
+struct SkyCollection {
+    features: Vec<SkyFeature>,
+}
+
+#[derive(Deserialize)]
+struct SkyFeature {
+    properties: SkyProperties,
+    geometry: Geometry,
+}
+
+#[derive(Deserialize)]
+struct SkyProperties {
+    #[serde(rename = "ID")]
+    identifier: String,
+    clump_id: i64,
+}
+
 pub struct Catalog {
     pub props: BTreeMap<i64, ClumpProperties>,
     pub grid: Vec<i32>,
     pub paper: BTreeMap<i64, PaperProperties>,
     pub polygons: BTreeMap<i64, Polygons>,
+    /// The same footprints in RA/Dec degrees (ring-for-ring, vertex-for-vertex).
+    pub sky_polygons: BTreeMap<i64, Polygons>,
     pub overlaps: BTreeMap<usize, Vec<i32>>,
 }
 
@@ -112,6 +154,7 @@ pub fn load(root: &Path, galaxy: &str, nx: usize, ny: usize) -> Result<Catalog, 
         grid: vec![-1; nx * ny],
         paper,
         polygons: BTreeMap::new(),
+        sky_polygons: BTreeMap::new(),
         overlaps: BTreeMap::new(),
     };
     for feature in collection.features {
@@ -120,7 +163,61 @@ pub fn load(root: &Path, galaxy: &str, nx: usize, ny: usize) -> Result<Catalog, 
     if catalog.props.len() != catalog.paper.len() {
         return Err(invalid(&path, "catalogue clumps missing masks"));
     }
+    catalog.sky_polygons = read_sky(root, galaxy, &catalog)?;
     Ok(catalog)
+}
+
+/// Sky footprints must mirror the pixel masks exactly: same clumps, same rings.
+fn read_sky(
+    root: &Path,
+    galaxy: &str,
+    catalog: &Catalog,
+) -> Result<BTreeMap<i64, Polygons>, ClumpError> {
+    let path = root.join(format!("masks/clumps_{galaxy}_sky.geojson"));
+    let text = std::fs::read_to_string(&path).map_err(|source| ClumpError::Read {
+        path: path.display().to_string(),
+        source,
+    })?;
+    let collection: SkyCollection =
+        serde_json::from_str(&text).map_err(|e| invalid(&path, e.to_string()))?;
+    let mut sky = BTreeMap::new();
+    for feature in collection.features {
+        let id = feature.properties.clump_id;
+        let polygons = feature.geometry.into_polygons();
+        let (Some(pixels), Some(paper)) = (catalog.polygons.get(&id), catalog.paper.get(&id))
+        else {
+            return Err(invalid(
+                &path,
+                format!("sky mask {id} absent from pixel masks"),
+            ));
+        };
+        let same_shape = polygons.len() == pixels.len()
+            && polygons.iter().zip(pixels).all(|(a, b)| {
+                a.len() == b.len() && a.iter().zip(b).all(|(ra, rb)| ra.len() == rb.len())
+            });
+        let in_range = polygons
+            .iter()
+            .flatten()
+            .flatten()
+            .all(|&[ra, dec]| (0.0..=360.0).contains(&ra) && (-90.0..=90.0).contains(&dec));
+        if feature.properties.identifier != paper.identifier
+            || !well_formed(&polygons)
+            || !same_shape
+            || !in_range
+        {
+            return Err(invalid(
+                &path,
+                format!("sky mask {id} inconsistent with pixel mask"),
+            ));
+        }
+        if sky.insert(id, polygons).is_some() {
+            return Err(invalid(&path, format!("duplicate sky mask {id}")));
+        }
+    }
+    if sky.len() != catalog.polygons.len() {
+        return Err(invalid(&path, "sky masks missing for some clumps"));
+    }
+    Ok(sky)
 }
 
 fn read_paper(root: &Path, galaxy: &str) -> Result<BTreeMap<i64, PaperProperties>, ClumpError> {
@@ -179,20 +276,8 @@ fn add_feature(
             format!("mask/catalogue identity mismatch for {id}"),
         ));
     }
-    let polygons = match feature.geometry {
-        Geometry::Polygon { coordinates } => vec![coordinates],
-        Geometry::MultiPolygon { coordinates } => coordinates,
-    };
-    if polygons.is_empty()
-        || polygons.iter().any(|polygon| {
-            polygon.is_empty()
-                || polygon.iter().any(|ring| {
-                    ring.len() < 4
-                        || ring.first() != ring.last()
-                        || ring.iter().flatten().any(|v| !v.is_finite())
-                })
-        })
-    {
+    let polygons = feature.geometry.into_polygons();
+    if !well_formed(&polygons) {
         return Err(invalid(path, format!("invalid polygon for {id}")));
     }
     let grid_id = i32::try_from(id)
@@ -317,6 +402,11 @@ mod tests {
         assert_eq!(p.sfr_limit, "<");
         assert_eq!(catalog.grid, vec![5, 5, 5, -1]);
         assert_eq!(catalog.polygons[&5][0][0].len(), 7, "exact concave ring");
+        assert_eq!(
+            catalog.sky_polygons[&5][0][0].len(),
+            7,
+            "sky mirrors pixels"
+        );
         assert!(load(&root, "J1", 1, 1).is_err(), "wrong cube crop");
         let mut feature: Feature = serde_json::from_str::<FeatureCollection>(
             &std::fs::read_to_string(root.join("masks/clumps_J1_pixels.geojson")).unwrap(),

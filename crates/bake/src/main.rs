@@ -280,6 +280,7 @@ fn build_clump(catalog: &ClumpCatalog, id: i64, affine: &Affine) -> Option<Clump
         inside: p.inside,
         paper: paper.cloned(),
         polygons: catalog.polygons(id).cloned(),
+        sky_polygons: catalog.sky_polygons(id).cloned(),
     })
 }
 
@@ -328,7 +329,9 @@ mod tests {
         assert_eq!(json["paper"]["Age_50"], 101.094);
         assert_eq!(json["paper"]["logM_50"], 6.25);
         assert_eq!(json["paper"]["l_logSFR"], "<");
+        assert!(json["paper"].get("Galaxy_internal").is_none());
         assert_eq!(json["polygons"][0][0].as_array().unwrap().len(), 7);
+        assert_eq!(json["sky_polygons"][0][0].as_array().unwrap().len(), 7);
     }
 
     // ponytail: bakes the real sample dataset via the gitignored `data/` symlink

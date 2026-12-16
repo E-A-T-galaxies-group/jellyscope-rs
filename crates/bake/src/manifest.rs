@@ -116,6 +116,9 @@ pub struct Clump {
     /// Exact `GeoJSON` polygons: polygon -> rings -> [x, y], including holes.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub polygons: Option<crate::paper::Polygons>,
+    /// The same polygons in RA/Dec degrees: polygon -> rings -> [ra, dec].
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub sky_polygons: Option<crate::paper::Polygons>,
 }
 
 /// Pick default R/G/B filter names by wavelength rank, mirroring

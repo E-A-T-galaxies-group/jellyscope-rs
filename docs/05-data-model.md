@@ -110,7 +110,7 @@ F460M 4.624, F480M 4.834.
 ## Clump field semantics
 
 For the final paper sample, `Clump.paper` contains the published columns
-`ID`, `Galaxy`, `Galaxy_internal`, `Cluster`, `clump_id`, `RA`, `Dec`,
+`ID`, `Galaxy`, `Cluster`, `clump_id`, `RA`, `Dec`,
 `Component`, `logM_50`, `Age_50`, `Z_50`, `Av_50`, `logSFR_50`,
 `logsSFR_50`, `l_logSFR` and `l_logsSFR`. The spelling follows the actual CSV
 (including `Age_50` and `Av_50`). Values are copied directly: log mass in
@@ -120,7 +120,9 @@ before the values. Missing medians display as `—`.
 
 `ra_deg` and `dec_deg` come from the published catalogue for this sample.
 `polygons` preserves the exact GeoJSON structure as polygon → rings → [x,y],
-with interior rings representing holes. `boundary` holds the first exterior
+with interior rings representing holes. `sky_polygons` is the same structure
+from `clumps_<galaxy>_sky.geojson` in RA/Dec degrees; the bake requires it to
+match the pixel masks clump-for-clump and ring-for-ring. `boundary` holds the first exterior
 ring for compatibility. Geometry fields come from the mask properties.
 `Cube.pixel_clump_overlaps` maps row-major pixel indices to all clump IDs at
 shared pixels; it is omitted when there are no overlaps.
